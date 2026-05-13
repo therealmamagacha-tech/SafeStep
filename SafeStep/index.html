@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0c1224" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: https://*.basemaps.cartocdn.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" />
+  <title>SafeStep — Rentrer sereinement</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet" />
+  <!-- App CSS -->
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/icon-192.svg" />
+</head>
+<body>
+
+  <a class="skip-link" href="#map">Aller a la carte</a>
+
+  <!-- Ambient moving green lights -->
+  <div class="ambient-lights" aria-hidden="true">
+    <span class="glow-orb orb-1"></span>
+    <span class="glow-orb orb-2"></span>
+    <span class="glow-orb orb-3"></span>
+  </div>
+
+  <!-- ===== HEADER ===== -->
+  <header class="header">
+    <div class="header-brand">
+      <i data-lucide="footprints" class="brand-icon"></i>
+      <span class="brand-name">SafeStep</span>
+      <span class="brand-tagline">Cartographie communautaire de la sécurité</span>
+    </div>
+    <nav class="header-nav">
+      <label class="lang-switch" for="langSelect">Langue</label>
+      <select id="langSelect" class="lang-select" aria-label="Choisir la langue">
+        <option value="fr">FR</option>
+        <option value="en">EN</option>
+      </select>
+      <button class="btn-ghost" id="btnSafeRoute" aria-pressed="false"><i data-lucide="route"></i> Trajet sur</button>
+      <button class="btn-ghost" id="btnZoneNotif" aria-pressed="false"><i data-lucide="bell"></i> Alertes zone</button>
+      <button class="btn-ghost" id="btnA11y" aria-expanded="false" aria-controls="a11yPanel"><i data-lucide="accessibility"></i> Accessibilite</button>
+      <button class="btn-ghost" id="btnStats"><i data-lucide="bar-chart-2"></i> Statistiques</button>
+      <button class="btn-primary" id="btnReport"><i data-lucide="plus"></i> Signaler un lieu</button>
+    </nav>
+  </header>
+
+  <section class="route-panel" id="routePanel" hidden aria-label="Trajet le plus sur">
+    <h3>Trajet le plus sur</h3>
+    <p id="routeHintText">Activez le mode puis cliquez sur la carte pour choisir une destination.</p>
+    <div class="route-metrics" id="routeMetrics"></div>
+    <div class="route-actions">
+      <button class="btn-ghost" id="btnClearRoute"><i data-lucide="x"></i> Effacer</button>
+    </div>
+  </section>
+
+  <section class="a11y-panel" id="a11yPanel" hidden aria-label="Options d'accessibilite">
+    <h3>Accessibilite</h3>
+    <label class="a11y-row"><input type="checkbox" id="toggleContrast" /> Contraste eleve</label>
+    <label class="a11y-row"><input type="checkbox" id="toggleLargeText" /> Texte agrandi</label>
+    <label class="a11y-row" for="colorMode">Mode daltonien
+      <select id="colorMode">
+        <option value="normal">Normal</option>
+        <option value="deuteranopia">Deuteranopie</option>
+        <option value="protanopia">Protanopie</option>
+        <option value="tritanopia">Tritanopie</option>
+      </select>
+    </label>
+  </section>
+
+  <!-- ===== MAIN LAYOUT ===== -->
+  <main class="layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+
+      <!-- Search -->
+      <div class="search-box">
+        <i data-lucide="search" class="search-icon"></i>
+        <input type="text" id="searchInput" placeholder="Rechercher une rue, un quartier…" />
+      </div>
+
+      <!-- Filters -->
+      <div class="filter-section">
+        <h3 class="section-label">Filtrer par type</h3>
+        <div class="filter-chips">
+          <button class="chip active" data-filter="all">Tout</button>
+          <button class="chip" data-filter="lit"><i data-lucide="sun"></i> Zone éclairée</button>
+          <button class="chip" data-filter="refuge"><i data-lucide="store"></i> Commerce refuge</button>
+          <button class="chip" data-filter="alert"><i data-lucide="triangle-alert"></i> Zone à éviter</button>
+        </div>
+      </div>
+
+      <!-- Report list -->
+      <div class="report-list-section">
+        <h3 class="section-label">Signalements récents <span id="countBadge" class="badge">0</span></h3>
+        <ul class="report-list" id="reportList">
+          <li class="empty-state">
+            <i data-lucide="map" class="empty-icon"></i>
+            <p>Aucun signalement encore.<br/>Soyez la première à contribuer&nbsp;!</p>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Legend -->
+      <div class="legend">
+        <h3 class="section-label">Légende</h3>
+        <div class="legend-item"><span class="legend-dot lit"></span> Zone bien éclairée</div>
+        <div class="legend-item"><span class="legend-dot refuge"></span> Commerce refuge</div>
+        <div class="legend-item"><span class="legend-dot alert"></span> Zone à éviter</div>
+      </div>
+
+    </aside>
+
+    <!-- MAP -->
+    <div class="map-container">
+      <div id="map"></div>
+
+      <!-- Floating tip -->
+      <div class="map-hint" id="mapHint">
+        <span><i data-lucide="mouse-pointer"></i> Cliquez sur la carte pour signaler un lieu</span>
+        <button class="hint-close" id="hintClose"><i data-lucide="x"></i></button>
+      </div>
+
+      <!-- Stats overlay -->
+      <div class="stats-bar">
+        <div class="stat"><span class="stat-num" id="statLit">0</span><span class="stat-label">Zones éclairées</span></div>
+        <div class="stat"><span class="stat-num" id="statRefuge">0</span><span class="stat-label">Refuges</span></div>
+        <div class="stat"><span class="stat-num" id="statAlert">0</span><span class="stat-label">Alertes</span></div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ===== ONBOARDING OVERLAY ===== -->
+  <div class="onboarding-backdrop" id="onboardingBackdrop" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+    <section class="onboarding-card">
+      <button class="modal-close" id="onboardingClose" aria-label="Fermer"><i data-lucide="x"></i></button>
+      <p class="onboarding-kicker">SafeStep</p>
+      <h2 id="onboardingTitle" class="onboarding-title">Bienvenue</h2>
+      <p id="onboardingIntro" class="onboarding-intro">Voici comment fonctionne l'application pour contribuer rapidement et en securite.</p>
+      <ol class="onboarding-steps">
+        <li id="onboardingStep1"><strong>1.</strong> Cliquez sur la carte pour signaler un lieu.</li>
+        <li id="onboardingStep2"><strong>2.</strong> Choisissez le type: zone eclairee, refuge, ou zone a eviter.</li>
+        <li id="onboardingStep3"><strong>3.</strong> Ajoutez des details utiles puis publiez.</li>
+        <li id="onboardingStep4"><strong>4.</strong> Utilisez filtres, trajet sur et alertes zone pour vous orienter.</li>
+      </ol>
+      <div class="onboarding-actions">
+        <label class="onboarding-optout" for="onboardingDontShow">
+          <input type="checkbox" id="onboardingDontShow" />
+          <span id="onboardingDontShowLabel">Ne plus afficher</span>
+        </label>
+        <button id="onboardingStart" class="btn-primary"><i data-lucide="compass"></i> Commencer</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===== REPORT MODAL ===== -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="modalClose" aria-label="Fermer"><i data-lucide="x"></i></button>
+      <h2 class="modal-title" id="modalTitle">Signaler ce lieu</h2>
+      <p class="modal-coords" id="modalCoords"></p>
+
+      <form id="reportForm" novalidate>
+        <div class="form-group">
+          <label for="reportTypeLit">Type de signalement *</label>
+          <div class="type-cards">
+            <label class="type-card">
+              <input type="radio" id="reportTypeLit" name="type" value="lit" required />
+              <i data-lucide="sun" class="type-card-icon"></i>
+              <span class="type-card-text">Zone bien éclairée</span>
+            </label>
+            <label class="type-card">
+              <input type="radio" id="reportTypeRefuge" name="type" value="refuge" required />
+              <i data-lucide="store" class="type-card-icon"></i>
+              <span class="type-card-text">Commerce refuge</span>
+            </label>
+            <label class="type-card">
+              <input type="radio" id="reportTypeAlert" name="type" value="alert" required />
+              <i data-lucide="triangle-alert" class="type-card-icon"></i>
+              <span class="type-card-text">Zone à éviter</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="reportName">Nom du lieu *</label>
+          <input type="text" id="reportName" placeholder="ex: Boulangerie du Coin, Rue de la Paix…" maxlength="80" required />
+        </div>
+
+        <div class="form-group">
+          <label for="reportDesc">Description (optionnelle)</label>
+          <textarea id="reportDesc" rows="3" placeholder="Précisions utiles : horaires, ambiance, contact…" maxlength="200"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="reportHours">Disponibilité / Horaires</label>
+          <input type="text" id="reportHours" placeholder="ex: Lun–Sam 20h–2h, 24h/24…" maxlength="60" />
+        </div>
+
+        <div class="form-group anon-row">
+          <label class="inline-check" for="reportAnonymous">
+            <input type="checkbox" id="reportAnonymous" /> Publier anonymement
+          </label>
+        </div>
+
+        <div class="form-group captcha-box">
+          <label for="captchaAnswer">Verification anti-spam *</label>
+          <p class="captcha-question" id="captchaQuestion"></p>
+          <input type="text" id="captchaAnswer" inputmode="numeric" maxlength="4" placeholder="Votre reponse" required />
+          <p class="form-help" id="reportRateLimitMsg" hidden></p>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn-ghost" id="cancelReport">Annuler</button>
+          <button type="submit" class="btn-primary">Publier le signalement</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== STATS MODAL ===== -->
+  <div class="modal-backdrop" id="statsBackdrop" hidden>
+    <div class="modal modal--stats" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+      <button class="modal-close" id="statsClose" aria-label="Fermer"><i data-lucide="x"></i></button>
+      <h2 class="modal-title" id="statsTitle"><i data-lucide="bar-chart-2"></i> Tableau de bord communautaire</h2>
+      <div class="stats-grid" id="statsGrid"></div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.468.0"></script>
+  <!-- App JS -->
+  <script src="app.js"></script>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
